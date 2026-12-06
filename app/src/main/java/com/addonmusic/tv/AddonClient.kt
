@@ -1,0 +1,50 @@
+package com.addonmusic.tv
+
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.get
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.json.Json
+
+class AddonClient(
+    private val httpClient: HttpClient = HttpClient(OkHttp) {
+        install(ContentNegotiation) {
+            json(
+                Json {
+                    ignoreUnknownKeys = true
+                    isLenient = true
+                }
+            )
+        }
+    }
+) {
+    private fun normalizeBaseUrl(manifestUrl: String): String {
+        return manifestUrl.substringBeforeLast("/manifest.json").trimEnd('/')
+    }
+
+    suspend fun fetchManifest(manifestUrl: String): AddonManifest {
+        return httpClient.get(manifestUrl).body()
+    }
+
+    suspend fun fetchCatalog(
+        manifestUrl: String,
+        type: String,
+        catalogId: String
+    ): List<MetaPreview> {
+        val base = normalizeBaseUrl(manifestUrl)
+        val response: CatalogResponse = httpClient.get("$base/catalog/$type/$catalogId.json").body()
+        return response.metas
+    }
+
+    suspend fun fetchStreams(
+        manifestUrl: String,
+        type: String,
+        itemId: String
+    ): List<AudioStream> {
+        val base = normalizeBaseUrl(manifestUrl)
+        val response: StreamResponse = httpClient.get("$base/stream/$type/$itemId.json").body()
+        return response.streams.filter { !it.url.isNullOrBlank() }
+    }
+}
